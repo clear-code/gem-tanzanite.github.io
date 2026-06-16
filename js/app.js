@@ -141,7 +141,7 @@ function initSlider() {
     const index = obj.index(this);
     slider.showImage(
       index,
-      transition_type === "random" ? undefined : transition_type
+      transition_type === "random" ? undefined : transition_type,
     );
     event.preventDefault();
   });
@@ -170,7 +170,7 @@ function initVideoViewerEvent() {
     $(".video_play_window_inner").html(
       '<video id="video_player" src="' +
         video_url +
-        '" controls autoplay></video>'
+        '" controls autoplay></video>',
     );
   });
 }
@@ -191,7 +191,7 @@ $(document).on(
       const index_li = Number($(this).attr("id").replace("m", ""));
       if ($(".detail").hasClass("power_detail")) {
         const contaienr = document.querySelector(
-          ".power_detail .chart_area_content"
+          ".power_detail .chart_area_content",
         );
         const rect = contaienr.getBoundingClientRect();
         $(".tooltip")
@@ -200,14 +200,14 @@ $(document).on(
         $(".tooltip .start_month").text(index_li);
         $(".tooltip .end_month").text(index_li + 1);
         $(".tooltip .used_power_num").text(
-          electro_power_data[index_li - 1].used_power_num
+          electro_power_data[index_li - 1].used_power_num,
         );
         $(".tooltip .comp_num").text(electro_power_data[index_li - 1].comp_num);
         $(".touchmonth_li").removeClass("active");
         $(this).addClass("active");
       } else if ($(".detail").hasClass("temp_detail")) {
         const contaienr = document.querySelector(
-          ".temp_detail .chart_area_content"
+          ".temp_detail .chart_area_content",
         );
         const rect = contaienr.getBoundingClientRect();
         $(".tooltip")
@@ -250,7 +250,7 @@ $(document).on(
           initVideoViewerEvent();
         });
     }
-  }
+  },
 );
 
 $(document).on("click", ".close_btn", function () {
