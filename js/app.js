@@ -1,3 +1,4 @@
+
 const params_data = {
   data_1: {
     temp: 27,
@@ -120,6 +121,78 @@ const transition_types = [
 let transition_type = "random";
 let transtion_type_index = 0;
 
+// Video element pool to avoid creating too many HW decoders.
+// Keep at most 2 elements; prefer reusing existing element(s).
+let videoPool = [];
+
+function createVideoElement(url) {
+  const video = document.createElement("video");
+  video.setAttribute("playsinline", "");
+  video.setAttribute("controls", "");
+  video.autoplay = true;
+  video.preload = "metadata";
+  video.src = url;
+  video.className = "video_player";
+  return video;
+}
+
+function cleanupVideoPool() {
+  videoPool.forEach((v) => {
+    try {
+      v.pause();
+      v.removeAttribute("src");
+      v.load();
+      if (v.parentNode) v.parentNode.removeChild(v);
+    } catch (e) {
+      // ignore
+    }
+  });
+  videoPool = [];
+}
+
+// Close video window but keep video elements until zoom-out transition finishes.
+function closeVideoWindow(callback) {
+  const app = document.querySelector(".video_app_content");
+  if (!app) {
+    if (typeof callback === "function") callback();
+    return;
+  }
+
+  const playWindow = app.querySelector(".video_play_window");
+  const inner = app.querySelector(".video_play_window_inner");
+
+  // Start zoom-out by removing playing class
+  app.classList.remove("playing");
+
+  let handled = false;
+
+  function finish() {
+    if (handled) return;
+    handled = true;
+    // remove video elements and free decoders
+    try {
+      if (inner) inner.innerHTML = "";
+      cleanupVideoPool();
+    } catch (e) {}
+    if (typeof callback === "function") callback();
+  }
+
+  if (playWindow) {
+    // Wait for the transform transition to end. Use once listener and a fallback timeout.
+    const onEnd = function (ev) {
+      if (ev.propertyName === "transform" || ev.propertyName === "-webkit-transform") {
+        finish();
+      }
+    };
+    playWindow.addEventListener("transitionend", onEnd, { once: true });
+    // Fallback: if transitionend doesn't fire, clean after 600ms
+    setTimeout(finish, 600);
+  } else {
+    // No playWindow; just finish
+    setTimeout(finish, 0);
+  }
+}
+
 const homeScrollElement = document.querySelector(".home-scroll");
 homeScrollElement.addEventListener("wheel", (e) => {
   if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
@@ -141,7 +214,7 @@ function initSlider() {
     const index = obj.index(this);
     slider.showImage(
       index,
-      transition_type === "random" ? undefined : transition_type,
+      transition_type === "random" ? undefined : transition_type
     );
     event.preventDefault();
   });
@@ -167,11 +240,58 @@ function initVideoViewerEvent() {
     } else {
       video_url = $(e.target).closest(".thumb_video").data("video-url");
     }
-    $(".video_play_window_inner").html(
-      '<video id="video_player" src="' +
-        video_url +
-        '" controls autoplay></video>',
-    );
+    const container = document.querySelector(".video_play_window_inner");
+
+    // Ensure container exists
+    if (!container) return;
+
+    // Find existing video elements in the container
+    const existing = Array.from(container.querySelectorAll("video"));
+
+    // If no video exists, create one and append
+    if (existing.length === 0) {
+      const v = createVideoElement(video_url);
+      container.innerHTML = "";
+      container.appendChild(v);
+      videoPool.push(v);
+      return;
+    }
+
+    // If one exists, try to reuse it by switching src safely
+    if (existing.length === 1) {
+      const v = existing[0];
+      try {
+        v.pause();
+        v.removeAttribute("src");
+        v.load();
+      } catch (e) {}
+      v.src = video_url;
+      v.autoplay = true;
+      v.play().catch(() => {});
+      if (videoPool.indexOf(v) === -1) videoPool.push(v);
+      return;
+    }
+
+    // If more than 1 exist (shouldn't normally happen), remove extras keeping latest
+    while (existing.length > 1) {
+      const rem = existing.shift();
+      try {
+        rem.pause();
+        rem.removeAttribute("src");
+        rem.load();
+        if (rem.parentNode) rem.parentNode.removeChild(rem);
+      } catch (e) {}
+    }
+    const v = existing[0];
+    try {
+      v.pause();
+      v.removeAttribute("src");
+      v.load();
+    } catch (e) {}
+    v.src = video_url;
+    v.autoplay = true;
+    v.play().catch(() => {});
+    videoPool = [v];
   });
 }
 
@@ -191,7 +311,7 @@ $(document).on(
       const index_li = Number($(this).attr("id").replace("m", ""));
       if ($(".detail").hasClass("power_detail")) {
         const contaienr = document.querySelector(
-          ".power_detail .chart_area_content",
+          ".power_detail .chart_area_content"
         );
         const rect = contaienr.getBoundingClientRect();
         $(".tooltip")
@@ -200,14 +320,14 @@ $(document).on(
         $(".tooltip .start_month").text(index_li);
         $(".tooltip .end_month").text(index_li + 1);
         $(".tooltip .used_power_num").text(
-          electro_power_data[index_li - 1].used_power_num,
+          electro_power_data[index_li - 1].used_power_num
         );
         $(".tooltip .comp_num").text(electro_power_data[index_li - 1].comp_num);
         $(".touchmonth_li").removeClass("active");
         $(this).addClass("active");
       } else if ($(".detail").hasClass("temp_detail")) {
         const contaienr = document.querySelector(
-          ".temp_detail .chart_area_content",
+          ".temp_detail .chart_area_content"
         );
         const rect = contaienr.getBoundingClientRect();
         $(".tooltip")
@@ -250,18 +370,34 @@ $(document).on(
           initVideoViewerEvent();
         });
     }
-  },
+  }
 );
 
 $(document).on("click", ".close_btn", function () {
-  $(".detail_window").removeClass("show");
-  $(".detail_window_load_content").empty();
+  const hasVideo = document.querySelector(".video_app_content");
+  if (hasVideo) {
+    closeVideoWindow(function () {
+      $(".detail_window").removeClass("show");
+      $(".detail_window_load_content").empty();
+    });
+  } else {
+    $(".detail_window").removeClass("show");
+    $(".detail_window_load_content").empty();
+  }
 });
 $(document).on("click", ".header_close_btn", function () {
-  $(".detail_window").removeClass("show");
-  $(".detail_window_load_content").empty();
-  location.hash = "";
-  $(".global_header").removeClass("hide_close");
+  const hasVideo = document.querySelector(".video_app_content");
+  const finishClose = function () {
+    $(".detail_window").removeClass("show");
+    $(".detail_window_load_content").empty();
+    location.hash = "";
+    $(".global_header").removeClass("hide_close");
+  };
+  if (hasVideo) {
+    closeVideoWindow(finishClose);
+  } else {
+    finishClose();
+  }
 });
 
 $(".app_home").on("click", function (e) {
@@ -278,8 +414,8 @@ $(document).on("click", "#video_nav .thumb_video", function () {
 });
 
 $(document).on("click", ".video_app_content .detail_close_btn", function () {
-  $(".video_app_content").removeClass("playing");
-  $(".video_play_window_inner").empty();
+  // Close only the video play window, keep the video viewer UI.
+  closeVideoWindow();
 });
 
 const worker = new Worker("./js/clock.js");
